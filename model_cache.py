@@ -661,7 +661,7 @@ def _run_aggressive_eviction(execution_list=None):
         logging.exception("Unable to aggressively evict finished models.")
 
 
-def _free_memory_with_pins(memory_required, device, keep_loaded=[], for_dynamic=False, pins_required=0, ram_required=0, retain_ram_cache=False):
+def _free_memory_with_pins(memory_required, device, keep_loaded=(), *args, **kwargs):
     protected = list(keep_loaded)
     for loaded_model in list(comfy.model_management.current_loaded_models):
         patcher = loaded_model.model
@@ -677,15 +677,7 @@ def _free_memory_with_pins(memory_required, device, keep_loaded=[], for_dynamic=
             patcher.partially_unload(patcher.offload_device, loaded_size)
         protected.append(loaded_model)
 
-    unloaded_models = _original_free_memory(
-        memory_required,
-        device,
-        keep_loaded=protected,
-        for_dynamic=for_dynamic,
-        pins_required=pins_required,
-        ram_required=ram_required,
-        retain_ram_cache=retain_ram_cache,
-    )
+    unloaded_models = _original_free_memory(memory_required, device, protected, *args, **kwargs)
     _wait_for_required_vram(memory_required, device, keep_loaded=protected)
     return unloaded_models
 

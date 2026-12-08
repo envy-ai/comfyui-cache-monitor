@@ -239,10 +239,13 @@ class ModelPinningTests(unittest.TestCase):
         self.assertEqual(result["loras"], [])
 
     def test_free_memory_offloads_pinned_vram_but_protects_ram_registry(self):
+        def upstream_free_memory(memory_required, device, keep_loaded, for_dynamic=False, pins_required=0, ram_required=0):
+            return ["unloaded-other-model"]
+
         patcher = FakePatcher(loaded_bytes=8 * 1024, ram_bytes=32 * 1024)
         loaded_model = SimpleNamespace(model=patcher, device="cuda:0")
         self.pin(patcher)
-        original_free_memory = mock.Mock(return_value=["unloaded-other-model"])
+        original_free_memory = mock.create_autospec(upstream_free_memory, side_effect=upstream_free_memory)
 
         with (
             mock.patch.object(
@@ -253,12 +256,25 @@ class ModelPinningTests(unittest.TestCase):
             mock.patch.object(model_cache, "_original_free_memory", original_free_memory),
             mock.patch.object(model_cache, "_wait_for_required_vram") as wait_for_vram,
         ):
-            result = model_cache._free_memory_with_pins(10**12, "cuda:0")
+            result = model_cache._free_memory_with_pins(10**12, "cuda:0", for_dynamic=True, pins_required=4096)
 
         self.assertEqual(result, ["unloaded-other-model"])
         self.assertEqual(patcher.partial_unload_calls, [("cpu", 8 * 1024)])
-        self.assertIn(loaded_model, original_free_memory.call_args.kwargs["keep_loaded"])
+        original_free_memory.assert_called_once_with(10**12, "cuda:0", keep_loaded=[loaded_model], for_dynamic=True, pins_required=4096)
         wait_for_vram.assert_called_once_with(10**12, "cuda:0", keep_loaded=[loaded_model])
+
+    def test_free_memory_forwards_ram_retention_when_requested(self):
+        protected_model = object()
+        original_free_memory = mock.Mock(return_value=[])
+
+        with (
+            mock.patch.object(model_cache.comfy.model_management, "current_loaded_models", []),
+            mock.patch.object(model_cache, "_original_free_memory", original_free_memory),
+            mock.patch.object(model_cache, "_wait_for_required_vram"),
+        ):
+            model_cache._free_memory_with_pins(1024, "cuda:0", [protected_model], True, retain_ram_cache=True)
+
+        original_free_memory.assert_called_once_with(1024, "cuda:0", [protected_model], True, retain_ram_cache=True)
 
     def test_ram_pin_eviction_skips_pinned_models(self):
         pinned = FakePatcher(loaded_bytes=0, ram_bytes=32 * 1024)

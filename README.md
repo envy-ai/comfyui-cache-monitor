@@ -4,6 +4,8 @@ When known, a model's source filename appears below its class name; hover over t
 
 Pinned models that leave ComfyUI's active model registry remain visible as **Retained**. Unpinning a retained model immediately releases its dynamic RAM and VRAM caches, so old pinned generations cannot remain hidden and unmanageable.
 
+During model loading, Cache Monitor follows the installed ComfyUI build's memory policy, including RAM retention on builds that request it.
+
 The **LoRAs** table shows LoRAs loaded by ComfyUI's standard LoRA loader nodes. Pinning one copies its file-backed tensors into system RAM and reuses that copy across prompts and execution-cache resets. Unpinning releases the retained copy once no cached workflow output refers to it. LoRA pins last only until ComfyUI exits.
 
 The **X** beside a model removes that item from ComfyUI's execution and model caches, releasing its system RAM and VRAM. During a running prompt, removal happens at the next safe execution boundary. If the current node is using that model, removal waits until the node finishes; a later node can load the model again if needed.
